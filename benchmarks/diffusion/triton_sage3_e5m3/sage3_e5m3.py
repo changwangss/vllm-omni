@@ -40,7 +40,7 @@ def qdq_groups(values):
 def _qdq_rows(inputs, outputs, elements: tl.constexpr, BLOCK: tl.constexpr):
     index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
     values = tl.load(inputs + index, index < elements, 0).to(tl.float32)
-    result = qdq_groups(values.reshape(BLOCK // 16, 16))
+    result = qdq_groups(values.reshape(BLOCK // 32, 32))
     tl.store(outputs + index, result.reshape(BLOCK), index < elements)
 
 
@@ -77,9 +77,9 @@ def _attention(
         probabilities = tl.exp(logits - new_max[:, None])
         denominator = denominator * previous + tl.sum(probabilities, 1)
 
-        # First scale the tile to the UE5M3 range, then quantize groups of 16
+        # First scale the tile to the UE5M3 range, then quantize groups of 32
         # along the KV axis. Normalize with the unquantized softmax denominator.
-        p = probabilities.reshape(M, N // 16, 16)
+        p = probabilities.reshape(M, N // 32, 32)
         p_scale = tl.max(p, axis=2)
         p_multiplier = tl.where(p_scale > 0, 6.0 / p_scale, 0.0)
         rounded_scale = ue5m3_round(p_scale * 114688.0)
@@ -92,8 +92,8 @@ def _attention(
 
 
 def quantize_rows(tensor, *, inplace=False):
-    if not tensor.is_contiguous() or tensor.shape[-1] % 16:
-        raise ValueError("Expected contiguous tensor with a multiple of 16 features")
+    if not tensor.is_contiguous() or tensor.shape[-1] % 32:
+        raise ValueError("Expected contiguous tensor with a multiple of 32 values in the last dimension")
     result = tensor if inplace else torch.empty_like(tensor)
     _qdq_rows[(tr.cdiv(tensor.numel(), 1024),)](tensor, result, tensor.numel(), 1024, num_warps=4)
     return result

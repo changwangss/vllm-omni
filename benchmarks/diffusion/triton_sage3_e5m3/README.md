@@ -2,7 +2,7 @@
 
 This launcher runs the existing offline text-to-video example with Triton
 E2M1 / UE5M3 self-attention and cuDNN cross-attention. It quantizes Q, K, P
-and V in groups of 16. The matmuls use BF16 Tensor Cores with FP32 accumulation.
+and V in groups of 32. The matmuls use BF16 Tensor Cores with FP32 accumulation.
 The launcher overrides the Sage3 entry point in each worker and leaves the
 default CLI path intact.
 
